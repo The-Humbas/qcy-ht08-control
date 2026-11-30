@@ -12,7 +12,11 @@ O projeto separa o transporte Bluetooth nativo (Python + WinRT) da camada de int
 2. **Ponte local HTTP + Server-Sent Events (`127.0.0.1`):** notificações assíncronas da característica `1002` e leituras de bateria (`0008`) são transmitidas para a interface via SSE (`/api/events`), evitando polling na UI. O servidor valida o cabeçalho `Origin` para aceitar requisições apenas da própria janela local.
 3. **WebView2 (`pywebview`) + `pystray`:** utiliza o runtime WebView2 já presente no Windows 10/11 para renderizar a interface compilada pelo Vite sem embutir ~150 MB de Chromium como no Electron, mantendo menu rápido na bandeja do sistema para troca direta de modos ANC.
 
-## Pré-requisitos
+## Download (Executável Portátil para Windows)
+
+Para usar o aplicativo diretamente sem instalar Python nem Node.js, baixe o `QCY-HT08-Control.exe` na página de [Releases](https://github.com/The-Humbas/qcy-ht08-control/releases) e execute no Windows 10 (1903+) ou Windows 11. Como o binário não utiliza certificado pago de assinatura de código, o Windows SmartScreen pode pedir confirmação na primeira abertura.
+
+## Pré-requisitos (Compilação a partir do código-fonte)
 
 - Windows 10 (1903+) ou Windows 11 com adaptador Bluetooth 4.0+ (suporte a BLE Central Role) e WebView2 Runtime.
 - Python 3.11 ou superior.
@@ -71,6 +75,14 @@ python -m unittest discover -s tests -v
 cd frontend
 npm run check
 npx tsc --noEmit
+```
+
+### 5. Gerar executável `.exe` portátil
+
+```powershell
+pip install pyinstaller
+powershell -ExecutionPolicy Bypass -File .\scripts\build-exe.ps1
+# Saída: dist\QCY-HT08-Control.exe e dist\SHA256SUMS.txt
 ```
 
 ## Variáveis de ambiente

@@ -22,9 +22,9 @@ from backend.qcy_protocol import (
     EqBand,
     EqParams,
 )
-from backend.runtime_env import REPO_ROOT, RuntimeSettings
+from backend.runtime_env import APP_ROOT, BUNDLE_ROOT, IS_FROZEN, RuntimeSettings
 
-WEB_DIST_DIR = REPO_ROOT / "frontend" / "dist"
+WEB_DIST_DIR = BUNDLE_ROOT / "frontend" / "dist"
 RUN_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_REG_NAME = "QCY HT08 Control"
 
@@ -39,9 +39,12 @@ def is_startup_enabled() -> bool:
 
 
 def set_startup_enabled(enabled: bool) -> None:
-    launcher = REPO_ROOT / "launch.pyw"
-    pythonw = sys.executable.replace("python.exe", "pythonw.exe")
-    cmd = f'"{pythonw}" "{launcher}" --minimized'
+    if IS_FROZEN:
+        cmd = f'"{sys.executable}" --minimized'
+    else:
+        launcher = APP_ROOT / "launch.pyw"
+        pythonw = sys.executable.replace("python.exe", "pythonw.exe")
+        cmd = f'"{pythonw}" "{launcher}" --minimized'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_REG_PATH) as key:
         if enabled:
             winreg.SetValueEx(key, RUN_REG_NAME, 0, winreg.REG_SZ, cmd)

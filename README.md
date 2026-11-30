@@ -12,7 +12,11 @@ The codebase splits low-level Windows Bluetooth communication (Python + WinRT) f
 2. **Loopback HTTP + Server-Sent Events (`127.0.0.1`):** asynchronous notifications from characteristic `1002` and battery notifications (`0008`) stream to the UI over SSE (`/api/events`), avoiding UI polling. `Origin` headers are validated so external browser tabs cannot read local Bluetooth state.
 3. **WebView2 (`pywebview`) + `pystray`:** reuses the built-in Windows 10/11 WebView2 runtime instead of bundling ~150 MB of Chromium via Electron, paired with a native system tray menu for quick ANC/Anti-Wind switching.
 
-## Prerequisites
+## Download (Standalone Windows Executable)
+
+If you just want to use the application without installing Python or Node.js, download `QCY-HT08-Control.exe` from the [Releases](https://github.com/The-Humbas/qcy-ht08-control/releases) page and run it on Windows 10 (1903+) or Windows 11. Because the binary is not signed with a paid code-signing certificate, Windows SmartScreen may prompt for confirmation on the first launch.
+
+## Prerequisites (Building from source)
 
 - Windows 10 (1903+) or Windows 11 with a Bluetooth 4.0+ adapter (BLE Central Role support) and WebView2 Runtime.
 - Python 3.11 or newer.
@@ -69,6 +73,14 @@ python -m unittest discover -s tests -v
 cd frontend
 npm run check
 npx tsc --noEmit
+```
+
+### 5. Build standalone `.exe`
+
+```powershell
+pip install pyinstaller
+powershell -ExecutionPolicy Bypass -File .\scripts\build-exe.ps1
+# Output: dist\QCY-HT08-Control.exe and dist\SHA256SUMS.txt
 ```
 
 ## Environment variables

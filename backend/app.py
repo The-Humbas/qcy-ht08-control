@@ -12,10 +12,10 @@ from backend.http_bridge import ApiBridgeServer
 from backend.i18n import tr
 from backend.icon_builder import create_icon_image, ensure_icon_file
 from backend.qcy_protocol import AncMode
-from backend.runtime_env import REPO_ROOT, RuntimeSettings
+from backend.runtime_env import BUNDLE_ROOT, IS_FROZEN, RuntimeSettings
 
 APP_TITLE = "QCY HT08 Control"
-ICON_PATH = REPO_ROOT / "assets" / "app-icon.ico"
+ICON_PATH = BUNDLE_ROOT / "assets" / "app-icon.ico"
 
 
 class DesktopShell:
@@ -25,7 +25,8 @@ class DesktopShell:
         self._tray: Optional[pystray.Icon] = None
         self._quitting = False
 
-        ensure_icon_file(ICON_PATH)
+        if not IS_FROZEN:
+            ensure_icon_file(ICON_PATH)
         self.settings = RuntimeSettings.from_env()
         self.bridge = ApiBridgeServer(
             settings=self.settings,

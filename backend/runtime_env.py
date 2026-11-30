@@ -1,10 +1,21 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLE_ROOT = (
+    Path(getattr(sys, "_MEIPASS"))
+    if IS_FROZEN and hasattr(sys, "_MEIPASS")
+    else Path(__file__).resolve().parent.parent
+)
+APP_ROOT = (
+    Path(sys.executable).resolve().parent
+    if IS_FROZEN
+    else Path(__file__).resolve().parent.parent
+)
 
 
 def _load_dotenv_file(dotenv_path: Path) -> None:
@@ -31,7 +42,7 @@ class RuntimeSettings:
 
     @classmethod
     def from_env(cls) -> "RuntimeSettings":
-        _load_dotenv_file(REPO_ROOT / ".env")
+        _load_dotenv_file(APP_ROOT / ".env")
         default_cfg = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "QCY-HT08-Control"
         raw_cfg = os.environ.get("QCY_CONFIG_DIR", "").strip()
         return cls(
