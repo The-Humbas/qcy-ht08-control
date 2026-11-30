@@ -1,128 +1,130 @@
 # qcy-ht08-control
 
-Utilitário desktop para Windows 10/11 que controla fones QCY HT08 (MeloBuds Pro) localmente via Bluetooth Low Energy (GATT serviço `A001`), sem conta em nuvem nem dependência do aplicativo móvel. Permite alternar modos de cancelamento de ruído (incluindo o modo Anti-Vento), consultar bateria individual por lado, configurar equalizador de 10 bandas, mapear gestos de toque e ajustar parâmetros como LDAC, multiponto e detecção intra-auricular.
+English | [Português (Brasil)](README.pt-BR.md)
 
-## Decisões técnicas e arquitetura
+Local desktop utility for Windows 10/11 that controls QCY HT08 (MeloBuds Pro) earbuds over Bluetooth Low Energy (GATT service `A001`), without cloud accounts or mobile app dependencies. It provides noise-cancellation switching (including Anti-Wind mode), per-earbud battery readouts, a 10-band equalizer, touch gesture mapping, and toggles for LDAC, multipoint, game mode, sleep mode, and in-ear detection, with a bilingual English and Portuguese interface.
 
-O projeto separa o transporte Bluetooth nativo (Python + WinRT) da camada de interface (React 18 + Tailwind CSS renderizada em janela nativa WebView2):
+## Technical architecture and trade-offs
 
-1. **WinRT direto em vez de wrappers BLE genéricos:** no Windows 11, o QCY HT08 mantém o áudio clássico num endereço público e expõe o serviço de controle GATT `0000a001-0000-1000-8000-00805f9b34fb` num endereço BLE `Static Random` separado e não pareado. Bibliotecas multiplataforma baseadas em cache de scan falham quando o fone interrompe os anúncios BLE cerca de 2 minutos após sair do estojo. O módulo `backend/ble_transport.py` resolve isso derivando o endereço BLE a partir do MAC clássico pareado (`(classic | 0x400000000000) + 1`), abrindo a sessão com `BluetoothAddressType.RANDOM` e mantendo `GattSession.maintain_connection = True`.
-2. **Ponte local HTTP + Server-Sent Events (`127.0.0.1`):** notificações assíncronas da característica `1002` e leituras de bateria (`0008`) são transmitidas para a interface via SSE (`/api/events`), evitando polling na UI. O servidor valida o cabeçalho `Origin` para aceitar requisições apenas da própria janela local.
-3. **WebView2 (`pywebview`) + `pystray`:** utiliza o runtime WebView2 já presente no Windows 10/11 para renderizar a interface compilada pelo Vite sem embutir ~150 MB de Chromium como no Electron, mantendo menu rápido na bandeja do sistema para troca direta de modos ANC.
+The codebase splits low-level Windows Bluetooth communication (Python + WinRT) from the desktop interface (React 18 + Tailwind CSS rendered inside a native WebView2 window):
 
-## Pré-requisitos
+1. **Direct WinRT BLE instead of generic cross-platform wrappers:** on Windows 11, the QCY HT08 pairs audio over its Classic Bluetooth MAC while exposing the proprietary GATT `0000a001-0000-1000-8000-00805f9b34fb` control service over a separate, unpaired `Static Random` BLE address. Scan-cache wrappers fail once the earbuds stop advertising BLE packets roughly two minutes after leaving the case. `backend/ble_transport.py` derives the BLE endpoint directly from the paired Classic MAC (`(classic | 0x400000000000) + 1`), opens it with `BluetoothAddressType.RANDOM`, and holds `GattSession.maintain_connection = True`.
+2. **Loopback HTTP + Server-Sent Events (`127.0.0.1`):** asynchronous notifications from characteristic `1002` and battery notifications (`0008`) stream to the UI over SSE (`/api/events`), avoiding UI polling. `Origin` headers are validated so external browser tabs cannot read local Bluetooth state.
+3. **WebView2 (`pywebview`) + `pystray`:** reuses the built-in Windows 10/11 WebView2 runtime instead of bundling ~150 MB of Chromium via Electron, paired with a native system tray menu for quick ANC/Anti-Wind switching.
 
-- Windows 10 (1903+) ou Windows 11 com adaptador Bluetooth 4.0+ (suporte a BLE Central Role) e WebView2 Runtime.
-- Python 3.11 ou superior.
-- Node.js 20 ou superior (necessário para compilar o bundle estático do frontend).
+## Prerequisites
 
-## Execução local
+- Windows 10 (1903+) or Windows 11 with a Bluetooth 4.0+ adapter (BLE Central Role support) and WebView2 Runtime.
+- Python 3.11 or newer.
+- Node.js 20 or newer (required to compile the static frontend bundle).
 
-### 1. Instalar dependências e gerar o bundle de interface
+## Local setup and execution
+
+### 1. Install dependencies and build the UI bundle
 
 ```powershell
-# Na raiz do repositório: instalar dependências Python
+# From repository root: install Python dependencies
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# Compilar o frontend estático consumido pelo backend
+# Build the static frontend served by the backend
 cd frontend
 npm install
 npm run build
 cd ..
 ```
 
-### 2. Iniciar o aplicativo desktop
+### 2. Run the desktop application
 
 ```powershell
-# Com console (útil para depuração)
+# With console output (useful when debugging)
 python -m backend.app
 
-# Sem janela de console (execução normal no Windows)
+# Windowless launch on Windows
 pythonw launch.pyw
 ```
 
-> **Nota sobre economia de energia BLE do HT08:** se os fones já estiverem fora do estojo há vários minutos sem nenhum cliente GATT conectado, o rádio BLE do fone entra em repouso mesmo com o áudio conectado. Basta desconectar/reconectar o fone nas configurações Bluetooth do Windows (ou guardá-lo no estojo por 2 segundos e retirar) uma vez; o watcher em segundo plano captura o pacote `0x521C`, conecta automaticamente e mantém o canal acordado durante toda a sessão.
+> **Note on HT08 BLE power-saving:** if the earbuds have been out of the charging case for several minutes with no active GATT client, the earbud firmware puts its BLE radio to sleep while keeping Classic audio active. Disconnect and reconnect the earbuds once in Windows Bluetooth settings (or place them in the case for 2 seconds and remove); the background watcher catches the `0x521C` advertisement, connects automatically, and keeps the GATT link awake for the rest of the session.
 
-### 3. Modo de desenvolvimento (hot reload da UI)
-
-Para editar a interface com recarregamento instantâneo do Vite apontando para o backend real:
+### 3. Frontend development mode (hot reload)
 
 ```powershell
-# Terminal 1 — sobe apenas a API HTTP/SSE na porta 8765
+# Terminal 1 — start only the HTTP/SSE API on port 8765
 $env:QCY_BIND_PORT="8765"
 python -m backend.app --headless-api
 
-# Terminal 2 — sobe o servidor de desenvolvimento do Vite (proxy /api -> 127.0.0.1:8765)
+# Terminal 2 — start Vite dev server (proxies /api -> 127.0.0.1:8765)
 cd frontend
 npm run dev
 ```
 
-### 4. Testes e verificação estática
+### 4. Tests and static checks
 
 ```powershell
-# Testes unitários do protocolo binário (Python)
+# Binary protocol unit tests (Python)
 python -m unittest discover -s tests -v
 
-# Linter e formatação do frontend (Biome + TypeScript)
+# Frontend lint and type check (Biome + TypeScript)
 cd frontend
 npm run check
 npx tsc --noEmit
 ```
 
-## Variáveis de ambiente
+## Environment variables
 
-Copie `.env.example` para `.env` na raiz caso precise alterar o comportamento padrão. Todas possuem valores seguros por omissão:
+Copy `.env.example` to `.env` in the repository root only if you need to override defaults:
 
-| Variável | Padrão | Finalidade |
+| Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `QCY_BIND_HOST` | `127.0.0.1` | Interface de rede local onde a API HTTP/SSE escuta. Mantenha em loopback. |
-| `QCY_BIND_PORT` | `0` | Porta TCP local (`0` aloca uma porta livre automaticamente; use `8765` no modo `npm run dev`). |
-| `QCY_BLE_SCAN_SECONDS` | `2.5` | Tempo máximo (segundos) da busca ativa inicial por pacotes `0x521C` na abertura do app. |
-| `QCY_GATT_TIMEOUT_SECONDS` | `4.0` | Timeout (segundos) da descoberta de serviços GATT WinRT antes de assumir que o BLE está em repouso. |
-| `QCY_CONFIG_DIR` | *(vazio)* | Sobrescreve o diretório onde `config.json` (último endereço conectado) é salvo. Por padrão usa `%LOCALAPPDATA%\QCY-HT08-Control`. |
+| `QCY_BIND_HOST` | `127.0.0.1` | Local interface bound by the HTTP/SSE bridge. Keep on loopback. |
+| `QCY_BIND_PORT` | `0` | Local TCP port (`0` picks an ephemeral free port; set `8765` when using `npm run dev`). |
+| `QCY_BLE_SCAN_SECONDS` | `2.5` | Maximum duration (seconds) of the initial active `0x521C` advertisement scan on startup. |
+| `QCY_GATT_TIMEOUT_SECONDS` | `4.0` | Timeout (seconds) for WinRT GATT primary service discovery before treating BLE as asleep. |
+| `QCY_CONFIG_DIR` | *(empty)* | Overrides where `config.json` (last connected address and language preference) is stored. Defaults to `%LOCALAPPDATA%\QCY-HT08-Control`. |
 
-## Estrutura de pastas
+## Directory layout
 
 ```text
 qcy-ht08-control/
-├── assets/                  # Ícone .ico gerado para a janela nativa e bandeja do sistema
-├── backend/                 # Transporte BLE WinRT, protocolo binário A001, servidor SSE e WebView2
-│   ├── app.py               # Inicialização da janela desktop, bandeja (pystray) e modo --headless-api
-│   ├── ble_transport.py     # Descoberta em 4 níveis, sessão GATT WinRT e reconexão pós-reboot
-│   ├── http_bridge.py       # Servidor HTTP/SSE local e roteamento de comandos da interface
-│   ├── icon_builder.py      # Geração vetorial do ícone do aplicativo via Pillow
-│   ├── qcy_protocol.py      # Encoder/decoder dos pacotes 0xFF (ANC, EQ v2, gestos, bateria)
-│   └── runtime_env.py       # Leitura tipada de variáveis de ambiente e arquivo .env
-├── frontend/                # SPA em React 18, TypeScript, Vite, Tailwind CSS v4 e Phosphor Icons
+├── assets/                  # Multi-size .ico generated for the native window and system tray
+├── backend/                 # WinRT BLE transport, A001 binary protocol, SSE server, and WebView2 shell
+│   ├── app.py               # Desktop window bootstrap, system tray (pystray), and --headless-api mode
+│   ├── ble_transport.py     # 4-tier discovery, WinRT GATT session, and post-reboot reconnection
+│   ├── http_bridge.py       # Loopback HTTP/SSE server and UI action router
+│   ├── i18n.py              # English and Portuguese strings for backend status and tray menu
+│   ├── icon_builder.py      # Programmatic vector icon generator via Pillow
+│   ├── qcy_protocol.py      # 0xFF packet encoder/decoder (ANC, EQ v2, gestures, battery)
+│   └── runtime_env.py       # Typed environment variable and .env loader
+├── frontend/                # React 18, TypeScript, Vite, Tailwind CSS v4, and Phosphor Icons SPA
 │   └── src/
-│       ├── api/             # Cliente HTTP e assinatura do stream SSE (/api/events)
-│       ├── components/      # Componentes de UI reutilizáveis e acessíveis (ARIA / teclado)
-│       ├── features/        # Módulos separados por domínio (home, equalizer, gestures, settings)
-│       ├── hooks/           # Estado de sessão sincronizado em tempo real com o backend
-│       ├── styles/          # Tokens visuais (#FFF9EF / #B69A63) e estilização de inputs nativos
-│       └── types/           # Contratos TypeScript espelhados do payload do servidor Python
-├── tests/                   # Testes unitários determinísticos dos frames binários do protocolo
-└── launch.pyw               # Entry point sem console para atalhos Windows (pythonw.exe)
+│       ├── api/             # HTTP client and SSE stream subscription (/api/events)
+│       ├── components/      # Accessible reusable UI controls (ARIA / keyboard)
+│       ├── features/        # Domain modules (home, equalizer, gestures, settings)
+│       ├── hooks/           # Real-time session state and language persistence
+│       ├── i18n/            # Strongly-typed EN / PT interface dictionary
+│       ├── styles/          # Design tokens (#FFF9EF / #B69A63) and native range styling
+│       └── types/           # TypeScript contracts mirroring backend payloads
+├── tests/                   # Deterministic unit tests for binary packet framing and parsing
+└── launch.pyw               # Console-free Windows entry point (pythonw.exe)
 ```
 
-## Estado atual e próximos passos
+## Current status and next steps
 
-Validado em hardware real num **QCY MeloBuds Pro (HT08, vendor ID `19786`, firmware `2.0.6`)** em Windows 11:
-- Funcionando e testado: descoberta e reconexão GATT, leitura de firmware e bateria L/R, todos os modos de ANC/Transparência/Anti-Vento (`0x17`), detecção intra-auricular (`0x2C`), LDAC (`0x23`), multiponto (`0x24`), modo jogo (`0x09`), modo sono (`0x10`), balanço de canal (`0x16`), auto power-off (`0x14`), presets/EQ customizado de 10 bandas (`0x22` / `000b`) e mapeamento de toques (`000d`).
-- **Interface:** a Tela Inicial (`features/home/HomeScreen.tsx`) já está finalizada no sistema visual definitivo; os painéis secundários (`EqualizerPanel`, `GesturesPanel`, `SettingsPanel`) estão funcionais, mas ainda passarão por refinamento visual para igualar a densidade da tela inicial.
-- **Limitações conhecidas:** exclusivo para Windows 10/11 devido ao uso direto da API WinRT; modelos QCY baseados em chip JieLi / serviço `A002` (como T13 ANC, N30 e N65) utilizam outro protocolo (RCSP) e não são compatíveis.
-- **Próximos passos:** empacotamento em executável único via PyInstaller/Inno Setup para máquinas sem Python instalado e revisão visual das três abas secundárias.
+Validated on physical **QCY MeloBuds Pro (HT08, vendor ID `19786`, firmware `2.0.6`)** hardware running on Windows 11:
+- **Verified on hardware:** GATT discovery and auto-wake reconnect, firmware and L/R battery reads, all ANC/Transparency/Anti-Wind modes (`0x17`), in-ear wearing detection (`0x2C`), LDAC (`0x23`), multipoint (`0x24`), game mode (`0x09`), sleep mode (`0x10`), channel balance (`0x16`), auto power-off (`0x14`), 10-band presets/custom EQ (`0x22` / `000b`), touch gesture mapping (`000d`), and live `EN | PT` switching across UI and tray.
+- **UI status:** the Home screen (`features/home/HomeScreen.tsx`) implements the target visual design system; the secondary tabs (`EqualizerPanel`, `GesturesPanel`, `SettingsPanel`) are functional baselines slated for a matching visual pass.
+- **Known limitations:** Windows 10/11 only due to direct WinRT bindings; QCY models built on JieLi chips / GATT service `A002` (such as T13 ANC, N30, and N65) use RCSP and are not compatible.
+- **Next steps:** single-file `.exe` packaging via PyInstaller/Inno Setup for machines without Python installed, and visual refinement of the three secondary panels.
 
-## Referências de protocolo
+## Protocol references
 
-Nenhum código proprietário, APK ou firmware oficial da QCY foi utilizado. A interoperabilidade do protocolo binário baseia-se em validações no próprio hardware e na documentação aberta mantida pelos projetos comunitários abaixo (todos sob licença MIT):
+No proprietary QCY source code, decompiled APK assets, or firmware binaries are included. Binary protocol interoperability builds on direct hardware verification and open documentation from the following MIT-licensed community projects:
 
-- [hui1601/Quicky](https://github.com/hui1601/Quicky) — documentação inicial dos opcodes GATT `A001` e catálogo de IDs de modelos.
-- [HttpKiwi/OpenQCY](https://github.com/HttpKiwi/OpenQCY) — referência de estrutura dos comandos de ANC, equalizador v2 e gestos do MeloBuds Pro.
-- [GiorgioRafael/OpenQCY-Desktop](https://github.com/GiorgioRafael/OpenQCY-Desktop) — referência do formato de detecção de uso (`0x2C`) e comportamento de `GattSession` no Windows 11.
+- [hui1601/Quicky](https://github.com/hui1601/Quicky) — initial GATT `A001` opcode documentation and model ID catalog.
+- [HttpKiwi/OpenQCY](https://github.com/HttpKiwi/OpenQCY) — reference for MeloBuds Pro ANC, EQ v2, and touch gesture payloads.
+- [GiorgioRafael/OpenQCY-Desktop](https://github.com/GiorgioRafael/OpenQCY-Desktop) — reference for `0x2C` wearing-detection framing and Windows 11 `GattSession` behavior.
 
-## Licença
+## License
 
-Distribuído sob a licença [MIT](LICENSE).
+Released under the [MIT License](LICENSE).

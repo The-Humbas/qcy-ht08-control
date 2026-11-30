@@ -1,7 +1,7 @@
 [project]
 name = "qcy-ht08-control"
 version = "0.1.0"
-description = "Controlador desktop local via Bluetooth LE para fones QCY HT08 (MeloBuds Pro) no Windows."
+description = "Local Bluetooth LE desktop controller for QCY HT08 (MeloBuds Pro) earbuds on Windows 10/11."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
