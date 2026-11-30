@@ -12,6 +12,8 @@ import {
 import { type ReactNode, Suspense, lazy, useState } from 'react';
 import { HomeScreen } from './features/home/HomeScreen';
 import { useQcySession } from './hooks/use-qcy-session';
+import { UI_COPY } from './i18n/translations';
+import type { LangCode } from './types/qcy';
 
 const EqualizerPanel = lazy(() =>
   import('./features/equalizer/EqualizerPanel').then((m) => ({ default: m.EqualizerPanel }))
@@ -26,12 +28,15 @@ const SettingsPanel = lazy(() =>
 type TabId = 'home' | 'eq' | 'gestures' | 'settings';
 
 export function App() {
-  const { state, pendingAction, sendAction } = useQcySession();
+  const { state, lang, switchLanguage, pendingAction, sendAction } = useQcySession();
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [showFullMac, setShowFullMac] = useState(false);
 
+  const t = UI_COPY[lang];
   const deviceTitle = state.device?.name || 'QCY MeloBuds Pro';
-  const firmwareText = state.firmware ? `Firmware ${state.firmware}` : 'Firmware não lido';
+  const firmwareText = state.firmware
+    ? `${t.header.firmwarePrefix} ${state.firmware}`
+    : t.header.firmwareUnread;
   const maskedMac = state.device?.address
     ? showFullMac
       ? `MAC ${state.device.address}`
@@ -41,22 +46,22 @@ export function App() {
   const navItems: { id: TabId; label: string; icon: ReactNode }[] = [
     {
       id: 'home',
-      label: 'Tela Inicial',
+      label: t.header.tabs.home,
       icon: <SlidersHorizontal size={17} weight="regular" />,
     },
     {
       id: 'eq',
-      label: 'Equalizador',
+      label: t.header.tabs.eq,
       icon: <Faders size={17} weight="regular" />,
     },
     {
       id: 'gestures',
-      label: 'Gestos',
+      label: t.header.tabs.gestures,
       icon: <HandTap size={17} weight="regular" />,
     },
     {
       id: 'settings',
-      label: 'Ajustes',
+      label: t.header.tabs.settings,
       icon: <GearSix size={17} weight="regular" />,
     },
   ];
@@ -91,15 +96,15 @@ export function App() {
                     }`}
                   />
                   {state.connected
-                    ? 'Conectado'
+                    ? t.header.connected
                     : state.busy
-                      ? 'Sincronizando'
-                      : 'Aguardando conexão'}
+                      ? t.header.syncing
+                      : t.header.awaiting}
                 </span>
               </div>
 
               <p className="mt-1 text-[12.5px] tabular-nums text-[#5C5449] flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span>Modelo HT08</span>
+                <span>{t.header.modelCode}</span>
                 <span aria-hidden="true" className="text-[#D3C2A3]">
                   ·
                 </span>
@@ -111,21 +116,45 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setShowFullMac((v) => !v)}
-                    title={showFullMac ? 'Ocultar endereço MAC' : 'Mostrar endereço MAC completo'}
+                    title={showFullMac ? t.header.hideMac : t.header.showMac}
                     className="hover:text-[#1C1915] transition-colors duration-150 cursor-pointer"
                   >
                     {maskedMac}
                   </button>
                 ) : (
-                  <span>Canal GATT A001</span>
+                  <span>{t.header.gattChannel}</span>
                 )}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <fieldset
+                aria-label={t.header.languageToggleAria}
+                className="inline-flex items-center rounded-xl bg-[#F7EFE1] border border-[#D3C2A3] p-0.5"
+              >
+                {(['en', 'pt'] as LangCode[]).map((code) => {
+                  const active = lang === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => switchLanguage(code)}
+                      className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold uppercase tracking-wider transition-colors duration-150 cursor-pointer ${
+                        active
+                          ? 'bg-[#B69A63] text-[#1C1915]'
+                          : 'text-[#5C5449] hover:text-[#1C1915]'
+                      }`}
+                    >
+                      {code.toUpperCase()}
+                    </button>
+                  );
+                })}
+              </fieldset>
+
               {state.discoveredDevices.length > 1 && (
                 <select
-                  aria-label="Selecionar dispositivo QCY"
+                  aria-label={t.header.selectDevice}
                   value={state.device?.u64Address ?? state.discoveredDevices[0].u64Address}
                   onChange={(e) => sendAction('connect_device', { u64Address: e.target.value })}
                   className="rounded-xl bg-[#F7EFE1] border border-[#D3C2A3] px-3 py-2 text-[12.5px] font-medium text-[#1C1915]"
@@ -149,25 +178,25 @@ export function App() {
                 ) : (
                   <BluetoothConnected size={16} weight="regular" className="text-[#B69A63]" />
                 )}
-                {state.connected ? 'Reconectar' : 'Buscar / Conectar'}
+                {state.connected ? t.header.reconnect : t.header.scanConnect}
               </button>
 
               <button
                 type="button"
                 disabled={state.busy}
                 onClick={() => sendAction('refresh')}
-                title="Atualizar leitura do fone"
+                title={t.header.refreshTitle}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#F7EFE1] border border-[#D3C2A3] px-3.5 py-2 text-[13px] font-medium text-[#1C1915] transition-colors duration-150 ease-out hover:bg-[#EFE3CC] disabled:opacity-50 cursor-pointer"
               >
                 <ArrowsClockwise size={16} weight="regular" className="text-[#755C2E]" />
-                Atualizar
+                {t.header.refresh}
               </button>
 
               <button
                 type="button"
                 onClick={() => sendAction('quit_app')}
-                title="Encerrar aplicativo"
-                aria-label="Encerrar aplicativo"
+                title={t.header.quitApp}
+                aria-label={t.header.quitApp}
                 className="inline-flex items-center justify-center rounded-xl bg-transparent border border-[#E5DAC6] p-2 text-[#5C5449] transition-colors duration-150 ease-out hover:text-[#7E3826] hover:border-[#DFBFB4] hover:bg-[#F8ECE7] cursor-pointer"
               >
                 <Power size={17} weight="regular" />
@@ -177,7 +206,7 @@ export function App() {
 
           <nav
             role="tablist"
-            aria-label="Seções do controle QCY"
+            aria-label={t.header.sectionsAria}
             className="flex items-center gap-6 overflow-x-auto"
           >
             {navItems.map((tab) => {
@@ -226,16 +255,27 @@ export function App() {
         className="mx-auto w-full max-w-[1160px] flex-1 px-5 sm:px-8 py-7"
       >
         {activeTab === 'home' ? (
-          <HomeScreen state={state} onAction={sendAction} onNavigateTab={setActiveTab} />
+          <HomeScreen
+            lang={lang}
+            state={state}
+            onAction={sendAction}
+            onNavigateTab={setActiveTab}
+          />
         ) : (
           <Suspense
             fallback={
-              <div className="py-10 text-[13.5px] text-[#5C5449]">Carregando módulo...</div>
+              <div className="py-10 text-[13.5px] text-[#5C5449]">{t.header.loadingModule}</div>
             }
           >
-            {activeTab === 'eq' && <EqualizerPanel state={state} onAction={sendAction} />}
-            {activeTab === 'gestures' && <GesturesPanel state={state} onAction={sendAction} />}
-            {activeTab === 'settings' && <SettingsPanel state={state} onAction={sendAction} />}
+            {activeTab === 'eq' && (
+              <EqualizerPanel lang={lang} state={state} onAction={sendAction} />
+            )}
+            {activeTab === 'gestures' && (
+              <GesturesPanel lang={lang} state={state} onAction={sendAction} />
+            )}
+            {activeTab === 'settings' && (
+              <SettingsPanel lang={lang} state={state} onAction={sendAction} />
+            )}
           </Suspense>
         )}
       </main>
@@ -243,7 +283,7 @@ export function App() {
       <footer className="border-t border-[#E5DAC6] py-3.5">
         <div className="mx-auto max-w-[1160px] px-5 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6E6558]">
           <span>{state.statusText}</span>
-          <span>QCY HT08 Control · Protocolo BLE Local</span>
+          <span>{t.header.footerRight}</span>
         </div>
       </footer>
     </div>

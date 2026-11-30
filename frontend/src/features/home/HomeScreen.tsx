@@ -18,67 +18,32 @@ import {
 } from '@phosphor-icons/react';
 import { type ReactNode, memo, useCallback, useEffect, useState } from 'react';
 import { TactileSwitch } from '../../components/TactileSwitch';
-import type { AncModeId, BatteryDto, QcyAppState } from '../../types/qcy';
+import { UI_COPY } from '../../i18n/translations';
+import type { AncModeId, BatteryDto, LangCode, QcyAppState } from '../../types/qcy';
 
 interface HomeScreenProps {
+  lang: LangCode;
   state: QcyAppState;
   onAction: (action: string, params?: Record<string, unknown>) => void;
   onNavigateTab: (tab: 'home' | 'eq' | 'gestures' | 'settings') => void;
 }
 
-const ANC_SUBMODES: {
-  id: AncModeId;
-  label: string;
-  hint: string;
-  icon: ReactNode;
-}[] = [
-  {
-    id: 'anti_wind',
-    label: 'Anti-Vento',
-    hint: 'Rua e vento',
-    icon: <Wind size={18} weight="regular" />,
-  },
-  {
-    id: 'adaptive',
-    label: 'Adaptativo',
-    hint: 'Ajuste dinâmico',
-    icon: <MagicWand size={18} weight="regular" />,
-  },
-  {
-    id: 'indoor',
-    label: 'Interno',
-    hint: 'Escritório e casa',
-    icon: <Buildings size={18} weight="regular" />,
-  },
-  {
-    id: 'commuting',
-    label: 'Transporte',
-    hint: 'Ônibus e metrô',
-    icon: <Train size={18} weight="regular" />,
-  },
-  {
-    id: 'noisy',
-    label: 'Barulhento',
-    hint: 'Ruído intenso',
-    icon: <Megaphone size={18} weight="regular" />,
-  },
+const ANC_SUBMODE_ICONS: { id: AncModeId; icon: ReactNode }[] = [
+  { id: 'anti_wind', icon: <Wind size={18} weight="regular" /> },
+  { id: 'adaptive', icon: <MagicWand size={18} weight="regular" /> },
+  { id: 'indoor', icon: <Buildings size={18} weight="regular" /> },
+  { id: 'commuting', icon: <Train size={18} weight="regular" /> },
+  { id: 'noisy', icon: <Megaphone size={18} weight="regular" /> },
 ];
-
-const MODE_LABELS: Record<AncModeId, string> = {
-  anti_wind: 'ANC · Anti-Vento',
-  adaptive: 'ANC · Adaptativo',
-  indoor: 'ANC · Interno',
-  commuting: 'ANC · Transporte',
-  noisy: 'ANC · Barulhento',
-  transparency: 'Transparência',
-  off: 'Som Natural (Desligado)',
-};
 
 interface BatteryRowProps {
   title: string;
   code: string;
   level: number | null;
   charging: boolean;
+  chargingBadge: string;
+  noReadingText: string;
+  unavailableWord: string;
   unsupportedText?: string;
 }
 
@@ -87,6 +52,9 @@ const BatteryRow = memo(function BatteryRow({
   code,
   level,
   charging,
+  chargingBadge,
+  noReadingText,
+  unavailableWord,
   unsupportedText,
 }: BatteryRowProps) {
   const hasLevel = level !== null && level >= 0;
@@ -102,10 +70,10 @@ const BatteryRow = memo(function BatteryRow({
           {charging && (
             <span
               className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#755C2E]"
-              title="Carregando"
+              title={chargingBadge}
             >
               <BatteryCharging size={14} weight="regular" />
-              Em carga
+              {chargingBadge}
             </span>
           )}
         </div>
@@ -116,7 +84,7 @@ const BatteryRow = memo(function BatteryRow({
             <span className="ml-0.5 font-sans text-[13px] text-[#5C5449]">%</span>
           </span>
         ) : (
-          <span className="text-[12px] text-[#6E6558]">{unsupportedText ?? 'Sem leitura'}</span>
+          <span className="text-[12px] text-[#6E6558]">{unsupportedText ?? noReadingText}</span>
         )}
       </div>
 
@@ -126,7 +94,7 @@ const BatteryRow = memo(function BatteryRow({
         aria-valuenow={hasLevel ? level : undefined}
         aria-valuemin={hasLevel ? 0 : undefined}
         aria-valuemax={hasLevel ? 100 : undefined}
-        aria-label={`${title}: ${hasLevel ? `${level}%` : (unsupportedText ?? 'indisponível')}`}
+        aria-label={`${title}: ${hasLevel ? `${level}%` : (unsupportedText ?? unavailableWord)}`}
       >
         <div
           className="h-full rounded-full bg-[#B69A63] transition-[width] duration-200 ease-out"
@@ -138,6 +106,7 @@ const BatteryRow = memo(function BatteryRow({
 });
 
 interface EnergyPanelProps {
+  lang: LangCode;
   connected: boolean;
   busy: boolean;
   battery: BatteryDto | null;
@@ -145,14 +114,17 @@ interface EnergyPanelProps {
 }
 
 const EnergyPanel = memo(function EnergyPanel({
+  lang,
   connected,
   busy,
   battery,
   onConnect,
 }: EnergyPanelProps) {
+  const th = UI_COPY[lang].home;
+
   if (busy && !battery) {
     return (
-      <div className="space-y-4 py-1" aria-busy="true" aria-label="Carregando níveis de bateria">
+      <div className="space-y-4 py-1" aria-busy="true" aria-label={th.loadingBatteryAria}>
         {['left', 'right', 'case'].map((slot) => (
           <div key={slot} className="space-y-2">
             <div className="flex justify-between">
@@ -172,11 +144,9 @@ const EnergyPanel = memo(function EnergyPanel({
         <div className="flex items-start gap-3">
           <Bluetooth size={20} weight="regular" className="mt-0.5 shrink-0 text-[#755C2E]" />
           <div>
-            <p className="text-[13.5px] font-medium text-[#1C1915]">
-              Leitura de bateria indisponível
-            </p>
+            <p className="text-[13.5px] font-medium text-[#1C1915]">{th.emptyBatteryTitle}</p>
             <p className="mt-1 text-[12.5px] leading-relaxed text-[#5C5449]">
-              Conecte o QCY HT08 para visualizar a carga individual dos lados esquerdo e direito.
+              {th.emptyBatteryBody}
             </p>
             {!connected && (
               <button
@@ -184,7 +154,7 @@ const EnergyPanel = memo(function EnergyPanel({
                 onClick={onConnect}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#1C1915] px-3.5 py-1.5 text-[12.5px] font-medium text-[#FFF9EF] transition-colors duration-150 ease-out hover:bg-[#332D25] cursor-pointer"
               >
-                Buscar fone agora
+                {th.scanNow}
               </button>
             )}
           </div>
@@ -196,29 +166,38 @@ const EnergyPanel = memo(function EnergyPanel({
   return (
     <div className="divide-y divide-[#E5DAC6]">
       <BatteryRow
-        title="Fone Esquerdo"
-        code="E"
+        title={th.leftBud}
+        code={th.leftCode}
         level={battery.left}
         charging={battery.leftCharging}
+        chargingBadge={th.chargingBadge}
+        noReadingText={th.noReading}
+        unavailableWord={th.unavailable}
       />
       <BatteryRow
-        title="Fone Direito"
-        code="D"
+        title={th.rightBud}
+        code={th.rightCode}
         level={battery.right}
         charging={battery.rightCharging}
+        chargingBadge={th.chargingBadge}
+        noReadingText={th.noReading}
+        unavailableWord={th.unavailable}
       />
       <BatteryRow
-        title="Estojo de Carga"
-        code="C"
+        title={th.chargingCase}
+        code={th.caseCode}
         level={battery.caseLevel}
         charging={battery.caseCharging}
-        unsupportedText={connected ? 'Não reportado pelo HT08' : 'Sem leitura'}
+        chargingBadge={th.chargingBadge}
+        noReadingText={th.noReading}
+        unavailableWord={th.unavailable}
+        unsupportedText={connected ? th.caseUnsupported : th.noReading}
       />
     </div>
   );
 });
 
-export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) {
+export function HomeScreen({ lang, state, onAction, onNavigateTab }: HomeScreenProps) {
   const {
     connected,
     busy,
@@ -233,8 +212,10 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
     dualDevice,
     findEarbuds,
     eqPresetIndex,
-    catalog,
   } = state;
+
+  const t = UI_COPY[lang];
+  const th = t.home;
 
   const [localLevel, setLocalLevel] = useState<number>(ancLevel);
   useEffect(() => {
@@ -252,9 +233,7 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
   const hasVariableLevels = connected && ancMode !== null && ancMaxLevels > 1;
 
   const activePresetLabel =
-    eqPresetIndex === 8
-      ? 'Customizado (10 bandas)'
-      : (catalog.eqPresets.find((p) => p.id === eqPresetIndex)?.label ?? 'Padrão');
+    eqPresetIndex === 8 ? th.customEqName : (t.eqPresets[eqPresetIndex] ?? t.eqPresets[1]);
 
   const handleSetAnc = useCallback(
     (mode: AncModeId, level?: number) => {
@@ -269,22 +248,20 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-10 gap-y-8 items-start">
-      <aside
-        aria-label="Estado de energia e resumo do dispositivo"
-        className="lg:col-span-4 space-y-7"
-      >
+      <aside aria-label={th.asideAria} className="lg:col-span-4 space-y-7">
         <section aria-labelledby="heading-energy">
           <div className="mb-4 flex items-baseline justify-between">
             <h2
               id="heading-energy"
               className="font-editorial text-[21px] font-normal text-[#1C1915]"
             >
-              Estado de Energia
+              {th.energyTitle}
             </h2>
-            <span className="text-[12px] text-[#6E6558]">Tempo real</span>
+            <span className="text-[12px] text-[#6E6558]">{th.liveLabel}</span>
           </div>
 
           <EnergyPanel
+            lang={lang}
             connected={connected}
             busy={busy}
             battery={battery}
@@ -298,38 +275,38 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
               id="heading-summary"
               className="font-editorial text-[19px] font-normal text-[#1C1915]"
             >
-              Perfil em Uso
+              {th.profileTitle}
             </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('eq')}
               className="text-[12px] font-medium text-[#755C2E] hover:text-[#1C1915] transition-colors duration-150 cursor-pointer"
             >
-              Abrir equalizador
+              {th.openEq}
             </button>
           </div>
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[13px]">
             <div className="rounded-lg bg-[#FBF4E6] px-3 py-2.5 border border-[#E5DAC6]/80">
-              <dt className="text-[11.5px] text-[#6E6558]">Equalização</dt>
+              <dt className="text-[11.5px] text-[#6E6558]">{th.eqLabel}</dt>
               <dd className="mt-0.5 font-medium text-[#1C1915] truncate">{activePresetLabel}</dd>
             </div>
             <div className="rounded-lg bg-[#FBF4E6] px-3 py-2.5 border border-[#E5DAC6]/80">
-              <dt className="text-[11.5px] text-[#6E6558]">Codec Hi-Res</dt>
+              <dt className="text-[11.5px] text-[#6E6558]">{th.codecLabel}</dt>
               <dd className="mt-0.5 font-medium text-[#1C1915]">
-                {ldac ? 'LDAC Ativo' : 'Padrão (AAC/SBC)'}
+                {ldac ? th.ldacActive : th.codecStandard}
               </dd>
             </div>
             <div className="rounded-lg bg-[#FBF4E6] px-3 py-2.5 border border-[#E5DAC6]/80">
-              <dt className="text-[11.5px] text-[#6E6558]">Multiponto</dt>
+              <dt className="text-[11.5px] text-[#6E6558]">{th.multipointLabel}</dt>
               <dd className="mt-0.5 font-medium text-[#1C1915]">
-                {dualDevice ? '2 Dispositivos' : 'Desativado'}
+                {dualDevice ? th.twoDevices : th.disabled}
               </dd>
             </div>
             <div className="rounded-lg bg-[#FBF4E6] px-3 py-2.5 border border-[#E5DAC6]/80">
-              <dt className="text-[11.5px] text-[#6E6558]">Modo Acústico</dt>
+              <dt className="text-[11.5px] text-[#6E6558]">{th.acousticLabel}</dt>
               <dd className="mt-0.5 font-medium text-[#1C1915] truncate">
-                {ancMode ? MODE_LABELS[ancMode] : 'Não sincronizado'}
+                {ancMode ? t.ancModes[ancMode].full : th.notSynced}
               </dd>
             </div>
           </dl>
@@ -343,7 +320,7 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
             id="heading-quick-tools"
             className="font-editorial text-[19px] font-normal text-[#1C1915] mb-3"
           >
-            Utilitários Diretos
+            {th.utilitiesTitle}
           </h2>
 
           <button
@@ -360,10 +337,10 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
           >
             <span className="inline-flex items-center gap-2.5">
               <SpeakerHigh size={18} weight="regular" className="text-[#755C2E]" />
-              {findEarbuds ? 'Interromper sinal sonoro' : 'Localizar fones (emitir sinal)'}
+              {findEarbuds ? th.findStop : th.findStart}
             </span>
             <span className="text-[12px] text-[#755C2E]">
-              {findEarbuds ? 'Tocando' : 'Acionar'}
+              {findEarbuds ? th.findPlaying : th.findTrigger}
             </span>
           </button>
 
@@ -374,9 +351,9 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
           >
             <span className="inline-flex items-center gap-2.5">
               <Tray size={18} weight="regular" className="text-[#755C2E]" />
-              Recolher janela para a bandeja
+              {th.minimizeTray}
             </span>
-            <span className="text-[11.5px] text-[#6E6558]">Fica em segundo plano</span>
+            <span className="text-[11.5px] text-[#6E6558]">{th.runsBackground}</span>
           </button>
         </section>
       </aside>
@@ -409,18 +386,17 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
                     id="heading-antiwind"
                     className="font-editorial text-[23px] font-normal text-[#1C1915]"
                   >
-                    Modo Anti-Vento
+                    {th.antiWindTitle}
                   </h2>
                   {isAntiWind && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#EFE3CC] border border-[#B69A63] px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-[#755C2E]">
                       <Check size={12} weight="bold" />
-                      Ativo
+                      {th.activeBadge}
                     </span>
                   )}
                 </div>
                 <p className="mt-1 text-[13.5px] leading-relaxed text-[#5C5449] max-w-xl">
-                  Suprime o ruído de rajadas de ar e ventilador nos microfones externos do HT08 sem
-                  abafar a música.
+                  {th.antiWindBody}
                 </p>
               </div>
             </div>
@@ -440,12 +416,12 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
               {isAntiWind ? (
                 <>
                   <Check size={16} weight="bold" />
-                  Anti-Vento Ativado
+                  {th.antiWindActiveBtn}
                 </>
               ) : (
                 <>
                   <Wind size={16} weight="regular" />
-                  Ativar Anti-Vento
+                  {th.antiWindEnableBtn}
                 </>
               )}
             </button>
@@ -459,42 +435,40 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
                 id="heading-acoustic"
                 className="font-editorial text-[22px] font-normal text-[#1C1915]"
               >
-                Controle Acústico
+                {th.acousticTitle}
               </h2>
-              <p className="mt-0.5 text-[12.5px] text-[#5C5449]">
-                Selecione o modo primário e o perfil de ambiente do cancelamento de ruído.
-              </p>
+              <p className="mt-0.5 text-[12.5px] text-[#5C5449]">{th.acousticSub}</p>
             </div>
             {ancMode && (
               <span className="text-[12.5px] font-medium text-[#755C2E]">
-                Atual: {MODE_LABELS[ancMode]}
+                {th.currentPrefix}: {t.ancModes[ancMode].full}
               </span>
             )}
           </div>
 
           <fieldset
-            aria-label="Modo acústico principal"
+            aria-label={th.primaryGroupAria}
             className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#F7EFE1] p-1.5 border border-[#E5DAC6]"
           >
             {[
               {
                 id: 'anc_group',
                 active: isAncFamily,
-                label: 'Cancelamento (ANC)',
+                label: th.pillarAnc,
                 icon: <WaveSine size={18} weight="regular" />,
                 onClick: () => handleSetAnc(isAncFamily && ancMode ? ancMode : 'adaptive'),
               },
               {
                 id: 'transparency',
                 active: ancMode === 'transparency',
-                label: 'Transparência',
+                label: th.pillarTransparency,
                 icon: <Ear size={18} weight="regular" />,
                 onClick: () => handleSetAnc('transparency'),
               },
               {
                 id: 'off',
                 active: ancMode === 'off',
-                label: 'Desligado',
+                label: th.pillarOff,
                 icon: <EarSlash size={18} weight="regular" />,
                 onClick: () => handleSetAnc('off'),
               },
@@ -524,17 +498,18 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
           <div className="mt-5">
             <div className="mb-2.5 flex items-center justify-between">
               <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#6E6558]">
-                Cenários de Cancelamento ANC
+                {th.scenariosHeader}
               </span>
-              <span className="text-[12px] text-[#6E6558]">5 perfis disponíveis</span>
+              <span className="text-[12px] text-[#6E6558]">{th.scenariosCount}</span>
             </div>
 
             <fieldset
-              aria-label="Cenários de cancelamento de ruído"
+              aria-label={th.scenariosGroupAria}
               className="grid grid-cols-2 sm:grid-cols-5 gap-2.5"
             >
-              {ANC_SUBMODES.map((sub) => {
+              {ANC_SUBMODE_ICONS.map((sub) => {
                 const selected = ancMode === sub.id;
+                const meta = t.ancModes[sub.id];
                 return (
                   <button
                     key={sub.id}
@@ -562,9 +537,9 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
                     </span>
                     <div>
                       <span className="block text-[13.5px] font-semibold text-[#1C1915]">
-                        {sub.label}
+                        {meta.label}
                       </span>
-                      <span className="mt-0.5 block text-[11.5px] text-[#5C5449]">{sub.hint}</span>
+                      <span className="mt-0.5 block text-[11.5px] text-[#5C5449]">{meta.hint}</span>
                     </div>
                   </button>
                 );
@@ -578,14 +553,14 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
                 htmlFor="anc-intensity-range"
                 className="text-[13px] font-medium text-[#1C1915]"
               >
-                Intensidade do Modo
+                {th.intensityLabel}
               </label>
               <span className="text-[12.5px] font-medium tabular-nums text-[#755C2E]">
                 {hasVariableLevels
-                  ? `Nível ${localLevel + 1} de ${ancMaxLevels}`
+                  ? th.levelOf(localLevel + 1, ancMaxLevels)
                   : ancMode
-                    ? 'Calibração automática neste modo'
-                    : 'Conecte para ajustar'}
+                    ? th.autoCalibration
+                    : th.connectToAdjust}
               </span>
             </div>
 
@@ -639,7 +614,7 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
                           ? 'bg-[#B69A63] text-[#1C1915] border border-[#755C2E]'
                           : 'bg-[#FFF9EF] text-[#5C5449] border border-[#E5DAC6] hover:border-[#B69A63]'
                       }`}
-                      aria-label={`Selecionar nível ${idx + 1}`}
+                      aria-label={th.selectLevelAria(idx + 1)}
                     >
                       {idx + 1}
                     </button>
@@ -659,14 +634,14 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
               id="heading-daily-controls"
               className="font-editorial text-[21px] font-normal text-[#1C1915]"
             >
-              Comportamento de Uso
+              {th.behaviorTitle}
             </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('settings')}
               className="text-[12px] font-medium text-[#755C2E] hover:text-[#1C1915] transition-colors duration-150 cursor-pointer"
             >
-              Mais ajustes
+              {th.moreSettings}
             </button>
           </div>
 
@@ -675,8 +650,8 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
               id="sw-game-mode"
               checked={gameMode}
               disabled={!connected}
-              label="Modo Jogo (Baixa Latência)"
-              description="Reduz o atraso de sincronização de áudio em jogos e transmissões ao vivo."
+              label={th.gameTitle}
+              description={th.gameDesc}
               icon={<GameController size={19} weight="regular" />}
               onChange={(enabled) => onAction('set_game_mode', { enabled })}
             />
@@ -684,8 +659,8 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
               id="sw-sleep-mode"
               checked={sleepMode}
               disabled={!connected}
-              label="Modo Sono"
-              description="Desativa temporariamente os comandos por toque nas hastes dos fones."
+              label={th.sleepTitle}
+              description={th.sleepDesc}
               icon={<Moon size={19} weight="regular" />}
               onChange={(enabled) => onAction('set_sleep_mode', { enabled })}
             />
@@ -693,8 +668,8 @@ export function HomeScreen({ state, onAction, onNavigateTab }: HomeScreenProps) 
               id="sw-inear-mode"
               checked={inEarDetection}
               disabled={!connected}
-              label="Detecção Intra-auricular"
-              description="Pausa e retoma a reprodução ao retirar ou recolocar um dos fones."
+              label={th.inEarTitle}
+              description={th.inEarDesc}
               icon={<Headphones size={19} weight="regular" />}
               onChange={(enabled) => onAction('set_in_ear', { enabled })}
             />

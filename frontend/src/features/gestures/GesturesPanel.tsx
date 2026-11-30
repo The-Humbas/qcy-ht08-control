@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { QcyAppState } from '../../types/qcy';
+import { UI_COPY } from '../../i18n/translations';
+import type { LangCode, QcyAppState } from '../../types/qcy';
 
 interface GesturesPanelProps {
+  lang: LangCode;
   state: QcyAppState;
   onAction: (action: string, params?: Record<string, unknown>) => void;
 }
 
-export function GesturesPanel({ state, onAction }: GesturesPanelProps) {
+export function GesturesPanel({ lang, state, onAction }: GesturesPanelProps) {
   const { connected, keyFunctions, catalog } = state;
+  const tg = UI_COPY[lang].gestures;
   const [localMap, setLocalMap] = useState<Record<string, number>>(keyFunctions);
 
   useEffect(() => {
@@ -17,9 +20,7 @@ export function GesturesPanel({ state, onAction }: GesturesPanelProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-editorial text-[22px] text-[#1C1915]">
-          Mapeamento de Toques (Esquerdo e Direito)
-        </h2>
+        <h2 className="font-editorial text-[22px] text-[#1C1915]">{tg.title}</h2>
         <button
           type="button"
           disabled={!connected}
@@ -30,18 +31,20 @@ export function GesturesPanel({ state, onAction }: GesturesPanelProps) {
               : 'opacity-45 cursor-not-allowed bg-[#EFE3CC] border-[#D3C2A3] text-[#5C5449]'
           }`}
         >
-          Salvar Gestos no Fone
+          {tg.saveBtn}
         </button>
       </div>
 
       <div className="divide-y divide-[#E5DAC6] border-t border-b border-[#E5DAC6]">
         {catalog.keyGestures.map((g) => (
-          <div key={g.name} className="grid grid-cols-1 sm:grid-cols-3 items-center gap-3 py-3.5">
-            <span className="text-[14px] font-medium text-[#1C1915]">{g.name}</span>
+          <div key={g.leftId} className="grid grid-cols-1 sm:grid-cols-3 items-center gap-3 py-3.5">
+            <span className="text-[14px] font-medium text-[#1C1915]">
+              {tg.gestureNames[g.leftId] ?? g.name}
+            </span>
 
             {[
-              { side: 'Esquerdo', keyId: String(g.leftId) },
-              { side: 'Direito', keyId: String(g.rightId) },
+              { side: tg.leftSide, keyId: String(g.leftId) },
+              { side: tg.rightSide, keyId: String(g.rightId) },
             ].map((item) => (
               <label
                 key={item.keyId}
@@ -57,7 +60,7 @@ export function GesturesPanel({ state, onAction }: GesturesPanelProps) {
                 >
                   {catalog.keyFunctions.map((fn) => (
                     <option key={fn.id} value={fn.id}>
-                      {fn.label}
+                      {tg.functions[fn.id] ?? fn.label}
                     </option>
                   ))}
                 </select>

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { QcyAppState } from '../../types/qcy';
+import { UI_COPY } from '../../i18n/translations';
+import type { LangCode, QcyAppState } from '../../types/qcy';
 
 interface EqualizerPanelProps {
+  lang: LangCode;
   state: QcyAppState;
   onAction: (action: string, params?: Record<string, unknown>) => void;
 }
@@ -10,8 +12,9 @@ function formatFreq(hz: number): string {
   return hz >= 1000 ? `${hz / 1000}k` : `${hz}`;
 }
 
-export function EqualizerPanel({ state, onAction }: EqualizerPanelProps) {
+export function EqualizerPanel({ lang, state, onAction }: EqualizerPanelProps) {
   const { connected, eqPresetIndex, eqBands, catalog } = state;
+  const t = UI_COPY[lang];
   const [gains, setGains] = useState<number[]>(() =>
     eqBands.length === 10 ? eqBands.map((b) => b.gainDb) : Array(10).fill(0)
   );
@@ -25,7 +28,7 @@ export function EqualizerPanel({ state, onAction }: EqualizerPanelProps) {
   return (
     <div className="space-y-7">
       <section>
-        <h2 className="font-editorial text-[22px] text-[#1C1915]">Presets de Equalização</h2>
+        <h2 className="font-editorial text-[22px] text-[#1C1915]">{t.eq.presetsTitle}</h2>
         <div className="mt-3 flex flex-wrap gap-2">
           {catalog.eqPresets.map((p) => {
             const active = eqPresetIndex === p.id;
@@ -43,7 +46,7 @@ export function EqualizerPanel({ state, onAction }: EqualizerPanelProps) {
                       : 'bg-[#FFFDF9] border-[#E5DAC6] text-[#1C1915] hover:bg-[#F7EFE1] cursor-pointer'
                 }`}
               >
-                {p.label}
+                {t.eqPresets[p.id] ?? p.label}
               </button>
             );
           })}
@@ -52,16 +55,14 @@ export function EqualizerPanel({ state, onAction }: EqualizerPanelProps) {
 
       <section className="pt-6 border-t border-[#E5DAC6]">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 className="font-editorial text-[21px] text-[#1C1915]">
-            Equalizador Customizado (10 Bandas · -8 a +8 dB)
-          </h2>
+          <h2 className="font-editorial text-[21px] text-[#1C1915]">{t.eq.customTitle}</h2>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setGains(Array(10).fill(0))}
               className="rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium border border-[#D3C2A3] bg-[#FBF4E6] text-[#1C1915] hover:bg-[#EFE3CC] cursor-pointer"
             >
-              Zerar (Flat)
+              {t.eq.flatBtn}
             </button>
             <button
               type="button"
@@ -73,7 +74,7 @@ export function EqualizerPanel({ state, onAction }: EqualizerPanelProps) {
                   : 'opacity-45 cursor-not-allowed bg-[#EFE3CC] border-[#D3C2A3] text-[#5C5449]'
               }`}
             >
-              Aplicar no Fone
+              {t.eq.applyBtn}
             </button>
           </div>
         </div>
@@ -93,7 +94,7 @@ export function EqualizerPanel({ state, onAction }: EqualizerPanelProps) {
                 max={8}
                 step={0.5}
                 value={gains[idx]}
-                aria-label={`Frequência ${formatFreq(freq)} Hz`}
+                aria-label={t.eq.freqAria(formatFreq(freq))}
                 onChange={(e) => {
                   const next = [...gains];
                   next[idx] = Number(e.target.value);

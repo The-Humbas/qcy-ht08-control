@@ -84,6 +84,7 @@ from backend.qcy_protocol import (
     serialize_key_functions,
     toggle_from_byte,
 )
+from backend.i18n import ANC_MODE_NAMES, LangCode, detect_default_language, tr
 from backend.runtime_env import RuntimeSettings
 
 UUID_MAIN = uuid_mod.UUID(MAIN_SERVICE_UUID)
@@ -174,7 +175,12 @@ class QcyBleManager:
         self._on_state_change = on_state_change
         self._settings = settings or RuntimeSettings.from_env()
         self._config_file: Path = self._settings.config_dir / "config.json"
-        self.state = DeviceState()
+        cfg = self._load_config()
+        saved_lang = cfg.get("language")
+        self.language: LangCode = (
+            saved_lang if saved_lang in ("en", "pt") else detect_default_language()
+        )
+        self.state = DeviceState(status_text=tr("disconnected", self.language))
 
         self._ble_dev: Optional[BluetoothLEDevice] = None
         self._gatt_svc: Optional[GattDeviceService] = None
@@ -240,6 +246,25 @@ class QcyBleManager:
         except Exception:
             pass
 
+    def set_language(self, lang: str) -> None:
+        normalized: LangCode = "en" if lang == "en" else "pt"
+        self.language = normalized
+        cfg = self._load_config()
+        cfg["language"] = normalized
+        self._save_config(cfg)
+        if self.state.connected and self.state.device:
+            self.state.status_text = tr(
+                "connected", normalized, name=self.state.device.display_name
+            )
+            self.state.error_text = ""
+        elif not self.state.busy:
+            if self.state.error_text:
+                self.state.status_text = tr("awaiting_ble", normalized)
+                self.state.error_text = tr("ble_sleeping_hint", normalized)
+            else:
+                self.state.status_text = tr("disconnected", normalized)
+        self._emit()
+
     @property
     def discovered_devices(self) -> List[DiscoveredQcyDevice]:
         return list(self._discovered)
@@ -250,7 +275,7 @@ class QcyBleManager:
         )
         self.state.busy = True
         self.state.error_text = ""
-        self.state.status_text = "Localizando QCY HT08 no Windows..."
+        self.state.status_text = tr("scanning", self.language)
         self._emit()
 
         found: Dict[int, DiscoveredQcyDevice] = {}
@@ -373,9 +398,7 @@ class QcyBleManager:
         self._discovered = sorted(found.values(), key=_sort_key)
         self.state.busy = False
         if not self._discovered:
-            self.state.status_text = (
-                "Nenhum QCY HT08 detectado. Verifique se o fone está ligado no Bluetooth do Windows."
-            )
+            self.state.status_text = tr("not_found", self.language)
         self._emit()
         return self._discovered
 
@@ -466,12 +489,8 @@ class QcyBleManager:
 
         self.state.busy = False
         self.state.connected = False
-        self.state.status_text = "Aguardando sinal BLE do QCY HT08 (conexão automática ativa)..."
-        self.state.error_text = (
-            "O canal BLE do fone entrou em economia de energia. "
-            "Desconecte e reconecte o fone no Bluetooth do Windows "
-            "(ou guarde no estojo por 2 segundos e retire) para acordá-lo."
-        )
+        self.state.status_text = tr("awaiting_ble", self.language)
+        self.state.error_text = tr("ble_sleeping_hint", self.language)
         self._start_background_watcher()
         self._emit()
         return False
@@ -484,7 +503,7 @@ class QcyBleManager:
         self.state.connected = False
         self.state.device = device
         self.state.error_text = ""
-        self.state.status_text = f"Conectando a {device.display_name}..."
+        self.state.status_text = tr("connecting", self.language, name=device.display_name)
         if device.advertisement:
             self.state.battery = BatteryLevels.from_advertisement(device.advertisement)
         self._emit()
@@ -598,7 +617,7 @@ class QcyBleManager:
         self._save_config(cfg)
 
         self.state.connected = True
-        self.state.status_text = "Lendo estado atual do QCY HT08..."
+        self.state.status_text = tr("reading_state", self.language)
         self._emit()
 
         await asyncio.sleep(0.12)
@@ -606,7 +625,7 @@ class QcyBleManager:
 
         self.state.busy = False
         self.state.error_text = ""
-        self.state.status_text = f"Conectado · {device.display_name}"
+        self.state.status_text = tr("connected", self.language, name=device.display_name)
         self._emit()
 
         self._start_battery_loop()
@@ -625,7 +644,7 @@ class QcyBleManager:
         await self._teardown_link()
         self.state.connected = False
         self.state.busy = False
-        self.state.status_text = "Fone desconectado — aguardando sinal para reconectar..."
+        self.state.status_text = tr("disconnected_waiting", self.language)
         self._start_background_watcher()
         self._emit()
 
@@ -636,12 +655,12 @@ class QcyBleManager:
             return
         self.state.connected = False
         self.state.busy = True
-        self.state.status_text = "Fone reiniciando — reconectando automaticamente..."
+        self.state.status_text = tr("rebooting", self.language)
         self._emit()
         await self._teardown_link()
 
         for attempt in range(1, 16):
-            self.state.status_text = f"Reconectando ao HT08 ({attempt}/15)..."
+            self.state.status_text = tr("reconnecting_attempt", self.language, attempt=attempt)
             self._emit()
             await asyncio.sleep(2.0)
             try:
@@ -653,7 +672,7 @@ class QcyBleManager:
 
         self._pending_reconnect = False
         self.state.busy = False
-        self.state.status_text = "Reconexão automática expirou. Clique em Reconectar."
+        self.state.status_text = tr("reconnect_expired", self.language)
         self._emit()
 
     async def _teardown_link(self) -> None:
@@ -708,7 +727,7 @@ class QcyBleManager:
         await self._teardown_link()
         self.state.connected = False
         self.state.busy = False
-        self.state.status_text = "Desconectado"
+        self.state.status_text = tr("disconnected", self.language)
         self._emit()
 
     def _start_battery_loop(self) -> None:
@@ -901,7 +920,8 @@ class QcyBleManager:
         self.state.anc_level = (
             mode.default_level if level is None else max(0, min(level, mode.levels - 1))
         )
-        self.state.status_text = f"Modo ativo: {mode.label_pt}"
+        mode_name = ANC_MODE_NAMES.get(mode.value, {}).get(self.language, mode.value)
+        self.state.status_text = tr("mode_active", self.language, mode=mode_name)
         self._emit()
         await asyncio.sleep(0.25)
         try:
@@ -912,64 +932,62 @@ class QcyBleManager:
     async def set_game_mode_async(self, enabled: bool) -> None:
         await self._send_and_refresh(0x09, build_game_mode_command(enabled))
         self.state.game_mode = enabled
-        self.state.status_text = f"Modo Jogo {'ativado' if enabled else 'desativado'}"
+        self.state.status_text = tr("game_on" if enabled else "game_off", self.language)
         self._emit()
 
     async def set_sleep_mode_async(self, enabled: bool) -> None:
         await self._send_and_refresh(0x10, build_sleep_mode_command(enabled))
         self.state.sleep_mode = enabled
-        self.state.status_text = f"Modo Sono {'ativado' if enabled else 'desativado'}"
+        self.state.status_text = tr("sleep_on" if enabled else "sleep_off", self.language)
         self._emit()
 
     async def set_in_ear_detection_async(self, enabled: bool) -> None:
         ws = self.state.wearing_state or WearingDetectionState()
         await self._send_and_refresh(0x2C, ws.build_set_command(enabled))
         self.state.in_ear_detection = enabled
-        self.state.status_text = f"Detecção intra-auricular {'ativada' if enabled else 'desativada'}"
+        self.state.status_text = tr("inear_on" if enabled else "inear_off", self.language)
         self._emit()
 
     async def set_ldac_async(self, enabled: bool) -> None:
         await self._send_and_refresh(0x23, build_ldac_command(enabled))
         self.state.ldac = enabled
-        self.state.status_text = "LDAC alterado — reconectando após reinício do fone..."
+        self.state.status_text = tr("ldac_changed", self.language)
         self._emit()
 
     async def set_dual_device_async(self, enabled: bool) -> None:
         await self._send_and_refresh(0x24, build_dual_device_command(enabled))
         self.state.dual_device = enabled
-        self.state.status_text = "Multiponto alterado — reconectando após reinício do fone..."
+        self.state.status_text = tr("dual_changed", self.language)
         self._emit()
 
     async def set_spatial_audio_async(self, enabled: bool) -> None:
         await self._send_and_refresh(0x2D, build_spatial_audio_command(enabled))
         self.state.spatial_audio = enabled
-        self.state.status_text = f"Áudio Espacial {'ativado' if enabled else 'desativado'}"
+        self.state.status_text = tr("spatial_on" if enabled else "spatial_off", self.language)
         self._emit()
 
     async def set_wind_detection_async(self, enabled: bool) -> None:
         await self._send_and_refresh(0x2A, build_wind_detection_command(enabled))
         self.state.wind_detection = enabled
-        self.state.status_text = f"Detecção de vento {'ativada' if enabled else 'desativada'}"
+        self.state.status_text = tr("wind_det_on" if enabled else "wind_det_off", self.language)
         self._emit()
 
     async def set_find_earbuds_async(self, enabled: bool) -> None:
         await self._send(build_find_earbuds_command(enabled))
         self.state.find_earbuds = enabled
-        self.state.status_text = (
-            "Sinal 'Localizar Fones' ligado" if enabled else "Sinal 'Localizar Fones' parado"
-        )
+        self.state.status_text = tr("find_on" if enabled else "find_off", self.language)
         self._emit()
 
     async def set_sound_balance_async(self, value: int) -> None:
         await self._send_and_refresh(0x16, build_sound_balance_command(value))
         self.state.sound_balance = value
-        self.state.status_text = f"Balanço ajustado para {value}"
+        self.state.status_text = tr("balance_set", self.language, value=value)
         self._emit()
 
     async def set_auto_off_async(self, minutes: int) -> None:
         await self._send_and_refresh(0x14, build_power_off_command(minutes))
         self.state.auto_off_minutes = minutes
-        self.state.status_text = "Desligamento automático atualizado"
+        self.state.status_text = tr("auto_off_set", self.language)
         self._emit()
 
     async def set_eq_preset_async(self, preset_index: int) -> None:
@@ -982,7 +1000,7 @@ class QcyBleManager:
             await self._send(build_eq_preset_select_command(preset_index))
 
         self.state.eq_preset_index = preset_index
-        self.state.status_text = "Preset de equalizador aplicado"
+        self.state.status_text = tr("eq_preset_set", self.language)
         self._emit()
         await asyncio.sleep(0.25)
         await self._read_eq()
@@ -1005,7 +1023,7 @@ class QcyBleManager:
         await self._send(build_eq_v2_command(custom))
         self.state.eq_preset_index = CUSTOM_EQ_PRESET_INDEX
         self.state.eq_params = custom
-        self.state.status_text = "Equalizador customizado aplicado"
+        self.state.status_text = tr("eq_custom_set", self.language)
         self._emit()
         await asyncio.sleep(0.20)
         await self._read_eq()
@@ -1016,7 +1034,7 @@ class QcyBleManager:
         merged.update(mappings)
         await self._write_char(UUID_KEY, serialize_key_functions(merged))
         self.state.key_functions = merged
-        self.state.status_text = "Gestos de toque salvos no fone"
+        self.state.status_text = tr("keys_saved", self.language)
         self._emit()
         await asyncio.sleep(0.20)
         await self._read_key_functions()
@@ -1024,21 +1042,19 @@ class QcyBleManager:
 
     async def rename_device_async(self, new_name: str) -> None:
         if not new_name.strip():
-            raise ValueError("Digite um nome válido.")
+            raise ValueError("Invalid Bluetooth name." if self.language == "en" else "Digite um nome válido.")
         await self._send(build_rename_command(new_name))
-        self.state.status_text = (
-            f"Nome enviado ({new_name.strip()}). Reconecte o Bluetooth para atualizar."
-        )
+        self.state.status_text = tr("renamed", self.language, name=new_name.strip())
         self._emit()
 
     async def reset_default_async(self) -> None:
         await self._send(build_reset_default_command())
         self._pending_reconnect = True
-        self.state.status_text = "Restaurando configurações padrão..."
+        self.state.status_text = tr("resetting_default", self.language)
         self._emit()
 
     async def factory_reset_async(self) -> None:
         await self._send(build_factory_reset_command())
         self._pending_reconnect = True
-        self.state.status_text = "Reset de fábrica enviado..."
+        self.state.status_text = tr("resetting_factory", self.language)
         self._emit()

@@ -1,3 +1,5 @@
+export type LangCode = 'en' | 'pt';
+
 export type AncModeId =
   | 'off'
   | 'adaptive'
@@ -39,6 +41,7 @@ export interface CatalogDto {
 }
 
 export interface QcyAppState {
+  language?: LangCode;
   connected: boolean;
   busy: boolean;
   statusText: string;

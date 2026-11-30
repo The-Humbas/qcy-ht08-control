@@ -57,6 +57,7 @@ def serialize_state(ble: QcyBleManager) -> dict:
     dev = st.device
     batt = st.battery
     return {
+        "language": ble.language,
         "connected": st.connected,
         "busy": st.busy,
         "statusText": st.status_text,
@@ -132,12 +133,14 @@ class ApiBridgeServer:
         settings: Optional[RuntimeSettings] = None,
         on_minimize_to_tray: Optional[Callable[[], None]] = None,
         on_quit_app: Optional[Callable[[], None]] = None,
+        on_language_change: Optional[Callable[[], None]] = None,
     ) -> None:
         self.settings = settings or RuntimeSettings.from_env()
         self._subscribers_lock = threading.Lock()
         self._subscribers: List[queue.Queue] = []
         self._on_minimize_to_tray = on_minimize_to_tray
         self._on_quit_app = on_quit_app
+        self._on_language_change = on_language_change
         self.ble = QcyBleManager(on_state_change=self._broadcast_state, settings=self.settings)
         self._httpd: Optional[ThreadingHTTPServer] = None
         self.port: int = 0
@@ -240,6 +243,10 @@ class ApiBridgeServer:
         elif action == "set_startup":
             set_startup_enabled(bool(params["enabled"]))
             self._broadcast_state(ble.state)
+        elif action == "set_language":
+            ble.set_language(str(params.get("language", "en")))
+            if self._on_language_change:
+                self._on_language_change()
         elif action == "reset_default":
             _dispatch(ble.reset_default_async())
         elif action == "factory_reset":

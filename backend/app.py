@@ -9,6 +9,7 @@ import pystray
 import webview
 
 from backend.http_bridge import ApiBridgeServer
+from backend.i18n import tr
 from backend.icon_builder import create_icon_image, ensure_icon_file
 from backend.qcy_protocol import AncMode
 from backend.runtime_env import REPO_ROOT, RuntimeSettings
@@ -30,7 +31,15 @@ class DesktopShell:
             settings=self.settings,
             on_minimize_to_tray=self.hide_to_tray,
             on_quit_app=self.quit_app,
+            on_language_change=self._refresh_tray_menu,
         )
+
+    def _refresh_tray_menu(self) -> None:
+        if self._tray is not None:
+            try:
+                self._tray.update_menu()
+            except Exception:
+                pass
 
     def _set_anc_from_tray(self, mode: AncMode) -> None:
         self.bridge.ble.submit(self.bridge.ble.set_anc_async(mode))
@@ -39,37 +48,40 @@ class DesktopShell:
         self.bridge.ble.submit(self.bridge.ble.auto_connect_async())
 
     def _start_tray(self) -> None:
+        def _lbl(key: str):
+            return lambda _item: tr(key, self.bridge.ble.language)
+
         def _run_tray() -> None:
             menu = pystray.Menu(
                 pystray.MenuItem(
-                    "Abrir QCY HT08 Control",
+                    _lbl("tray_open"),
                     lambda _i, _m: self.restore_window(),
                     default=True,
                 ),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(
-                    "Ativar Modo Anti-Vento",
+                    _lbl("tray_anti_wind"),
                     lambda _i, _m: self._set_anc_from_tray(AncMode.ANTI_WIND),
                 ),
                 pystray.MenuItem(
-                    "ANC Adaptativo",
+                    _lbl("tray_adaptive"),
                     lambda _i, _m: self._set_anc_from_tray(AncMode.ADAPTIVE),
                 ),
                 pystray.MenuItem(
-                    "Transparência",
+                    _lbl("tray_transparency"),
                     lambda _i, _m: self._set_anc_from_tray(AncMode.TRANSPARENCY),
                 ),
                 pystray.MenuItem(
-                    "Desligado (Som Natural)",
+                    _lbl("tray_off"),
                     lambda _i, _m: self._set_anc_from_tray(AncMode.OFF),
                 ),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(
-                    "Buscar / Reconectar",
+                    _lbl("tray_reconnect"),
                     lambda _i, _m: self._reconnect_from_tray(),
                 ),
                 pystray.MenuItem(
-                    "Sair",
+                    _lbl("tray_quit"),
                     lambda _i, _m: self.quit_app(),
                 ),
             )
@@ -154,7 +166,7 @@ def main() -> None:
         settings = RuntimeSettings.from_env()
         srv = ApiBridgeServer(settings=settings)
         port = srv.start()
-        print(f"API HTTP/SSE escutando em http://{settings.bind_host}:{port}", flush=True)
+        print(f"HTTP/SSE API listening on http://{settings.bind_host}:{port}", flush=True)
         threading.Event().wait()
         return
 
