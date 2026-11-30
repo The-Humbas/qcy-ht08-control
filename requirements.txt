@@ -1,0 +1,9 @@
+pillow>=10.0.0
+pystray>=0.19.5
+pywebview>=6.0.0
+winrt-runtime>=3.1.0
+winrt-windows-devices-bluetooth>=3.1.0
+winrt-windows-devices-bluetooth-advertisement>=3.1.0
+winrt-windows-devices-bluetooth-genericattributeprofile>=3.1.0
+winrt-windows-devices-enumeration>=3.1.0
+winrt-windows-storage-streams>=3.1.0
